@@ -34,8 +34,6 @@
   @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
   .required-star { color: #ef4444; font-weight: bold; }
   .field-hint { font-size: 11px; color: #64748b; margin-top: 3px; }
-  .error-shake { animation: shake 0.4s ease-in-out; }
-  @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
   .step-indicator { transition: all 0.3s ease; }
   .step-indicator.active { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: white; transform: scale(1.1); }
   .step-indicator.completed { background: #10b981; color: white; }
@@ -154,7 +152,6 @@
                 <option value="">-- Select --</option>
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
-              
               </select>
             </div>
             <div>
@@ -219,7 +216,7 @@
         </div>
       </div>
 
-      <!-- SECTION 3: PARENT INFO (Combined - No separate father/mother) -->
+      <!-- SECTION 3: PARENT INFO -->
       <div class="section-card glass rounded-2xl shadow-lg overflow-hidden" data-section="3">
         <div class="section-title-bar text-white px-6 py-3 flex items-center gap-3">
           <i data-lucide="users" class="w-5 h-5"></i>
@@ -240,14 +237,11 @@
             <input type="text" id="f_parentPhone" required class="input-field w-full px-4 py-2.5 rounded-lg" placeholder="01XXXXXXXXX">
             <p class="field-hint">অভিভাবকের মোবাইল নম্বর</p>
           </div>
-          <div class="sm:col-span-2">
-            <label class="block text-sm font-semibold text-slate-700 mb-1.5">Parent's NID Number</label>
-            <input type="text" id="f_parentNID" class="input-field w-full px-4 py-2.5 rounded-lg" placeholder="Optional - National ID Number">
-          </div>
+          <!-- Parent NID field completely removed as requested -->
         </div>
       </div>
 
-      <!-- SECTION 4: SUBMIT (No checkbox declaration) -->
+      <!-- SECTION 4: SUBMIT -->
       <div class="section-card glass rounded-2xl shadow-lg overflow-hidden" data-section="4">
         <div class="section-title-bar text-white px-6 py-3 flex items-center gap-3">
           <i data-lucide="file-check" class="w-5 h-5"></i>
@@ -322,20 +316,22 @@
     </div>
     <h2 class="text-2xl font-extrabold text-slate-800 mb-2">Application Submitted!</h2>
     <p class="text-slate-600 mb-4">Your admission application has been successfully recorded.</p>
-    <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-4 mb-4">
-      <p class="text-xs text-indigo-600 font-semibold uppercase mb-1">Application ID</p>
-      <p class="text-2xl font-black text-indigo-700 font-mono" id="successAppId">-</p>
-      <p class="text-xs text-slate-500 mt-2">Please save this ID for future reference</p>
+    
+    <!-- ROLL NUMBER DISPLAY -->
+    <div class="bg-indigo-50 border-2 border-indigo-300 rounded-xl p-5 mb-4">
+      <p class="text-xs text-indigo-600 font-bold uppercase mb-1 tracking-wider">Your Assigned Roll Number</p>
+      <p class="text-4xl font-black text-indigo-700 font-mono tracking-widest" id="successRoll">-</p>
+      <p class="text-xs text-slate-500 mt-2">Please save this Roll Number for future reference</p>
     </div>
+
     <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4 text-left text-sm">
       <p class="font-semibold text-amber-900 mb-2 flex items-center gap-2">
         <i data-lucide="info" class="w-4 h-4"></i> Next Steps:
       </p>
       <ul class="text-amber-800 text-xs space-y-1 list-disc list-inside">
         <li>Administration will review your application</li>
-        <li>You will be assigned a Roll Number and Session</li>
-        <li>Monthly Fee and Cycle Start Date will be set</li>
-        <li>Contact the office for confirmation</li>
+        <li>Session/Batch and Monthly Fee will be set</li>
+        <li>Contact the office for final confirmation</li>
       </ul>
     </div>
     <div class="bg-slate-50 rounded-xl p-4 mb-4 text-left text-sm">
@@ -382,7 +378,6 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('displayDate').textContent = todayStr;
   
-  // Set default joining date to today
   const todayISO = today.toISOString().split('T')[0];
   document.getElementById('f_joiningDate').value = todayISO;
   
@@ -392,17 +387,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ============ ANONYMOUS AUTH ============
 async function ensureAnonymousAuth() {
-  if (auth.currentUser) {
-    console.log('✅ Already authenticated:', auth.currentUser.uid);
-    return;
-  }
+  if (auth.currentUser) return;
   try {
-    console.log('🔄 Signing in anonymously...');
-    const cred = await auth.signInAnonymously();
-    console.log('✅ Anonymous auth successful:', cred.user.uid);
+    await auth.signInAnonymously();
   } catch(err) {
     console.error('❌ Anonymous auth failed:', err);
-    throw new Error('Authentication failed. Please check if Anonymous sign-in is enabled in Firebase Console. Error: ' + err.message);
+    throw new Error('Authentication failed. Please enable Anonymous sign-in in Firebase Console.');
   }
 }
 
@@ -456,10 +446,30 @@ function setupLiveSummary() {
   });
 }
 
-// ============ GENERATE TEMPORARY ROLL ============
-function generateTemporaryRoll() {
-  const rand = Math.floor(10000 + Math.random() * 90000);
-  return 'P' + rand;
+// ============ AUTOMATIC ROLL GENERATION (6 Digits: YY + MM + Serial) ============
+async function generateRoll() {
+  const now = new Date();
+  const year = now.getFullYear().toString().slice(-2); // e.g., '26'
+  const month = (now.getMonth() + 1).toString().padStart(2, '0'); // e.g., '12'
+  const prefix = year + month; // e.g., '2612'
+  
+  try {
+    // Count how many students already have a roll starting with this month's prefix
+    const snapshot = await db.collection('students')
+      .orderBy('roll')
+      .startAt(prefix)
+      .endAt(prefix + '\uf8ff')
+      .get();
+    
+    const count = snapshot.size;
+    const serial = (count + 1).toString().padStart(2, '0'); // 01, 02, ... 99
+    return prefix + serial;
+  } catch (error) {
+    console.warn("Roll generation query failed (may need Firestore index), using fallback:", error);
+    // Fallback to random serial if index is missing
+    const randomSerial = Math.floor(Math.random() * 90 + 10).toString();
+    return prefix + randomSerial;
+  }
 }
 
 // ============ FORM SUBMIT ============
@@ -468,22 +478,20 @@ document.getElementById('admissionForm').addEventListener('submit', async (e) =>
   
   const submitBtn = document.getElementById('submitBtn');
   submitBtn.disabled = true;
-  
   showLoading('Authenticating...');
 
   try {
     await ensureAnonymousAuth();
+    showLoading('Generating Roll Number...');
+    
+    // Generate automatic 6-digit roll
+    const roll = await generateRoll();
+    const today = new Date().toISOString().split('T')[0];
     
     showLoading('Submitting your application...');
 
-    const today = new Date().toISOString().split('T')[0];
-    const tempRoll = generateTemporaryRoll();
-    const appId = 'APP-' + Date.now().toString().slice(-8);
-
-    // Collect data from form
     const studentData = {
-      // Temporary fields (admin will update)
-      roll: tempRoll,
+      roll: roll,
       name: document.getElementById('f_name').value.trim(),
       session: 'Pending',
       monthlyFee: 0,
@@ -491,14 +499,12 @@ document.getElementById('admissionForm').addEventListener('submit', async (e) =>
       startDate: today,
       status: 'PendingApproval',
       
-      // Personal Info
       dateOfBirth: document.getElementById('f_dob').value || null,
       gender: document.getElementById('f_gender').value || null,
       bloodGroup: document.getElementById('f_blood').value || null,
       nationality: document.getElementById('f_nationality').value || 'Bangladeshi',
       religion: document.getElementById('f_religion').value.trim() || null,
       
-      // Contact Info
       primaryPhone: document.getElementById('f_primaryPhone').value.trim(),
       email: document.getElementById('f_email').value.trim() || null,
       village: document.getElementById('f_village').value.trim(),
@@ -507,34 +513,31 @@ document.getElementById('admissionForm').addEventListener('submit', async (e) =>
       schoolClass: document.getElementById('f_schoolClass').value.trim() || null,
       address: document.getElementById('f_address').value.trim() || null,
       
-      // Parent/Guardian Info (Combined - No separate father/mother)
       guardianName: document.getElementById('f_parentName').value.trim(),
       guardianPhone: document.getElementById('f_parentPhone').value.trim(),
-      guardianNID: document.getElementById('f_parentNID').value.trim() || null,
       parentOccupation: document.getElementById('f_parentOccupation').value.trim() || null,
       
-      // Meta
-      applicationId: appId,
       applicationDate: today,
       admissionSource: 'online_form',
       submittedBy: auth.currentUser ? auth.currentUser.uid : 'unknown',
-      pendingNote: 'Pending: Awaiting admin approval. Roll, Session, Fee, and Cycle Start Date to be assigned.',
+      pendingNote: 'Pending: Awaiting admin approval.',
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     };
 
     showLoading('Saving to database...');
     
-    await db.collection('students').doc(tempRoll).set(studentData);
+    // Save using the generated roll as the document ID
+    await db.collection('students').doc(roll).set(studentData);
 
     hideLoading();
-    showSuccessModal(studentData, appId);
+    showSuccessModal(studentData, roll);
     submitBtn.disabled = false;
     
   } catch(err) {
     hideLoading();
     submitBtn.disabled = false;
     console.error('❌ Submission error:', err);
-    alert('❌ Error submitting: ' + err.message + '\n\nPlease make sure Anonymous sign-in is enabled in Firebase Console → Authentication → Sign-in method');
+    alert('❌ Error submitting: ' + err.message + '\n\nPlease make sure Anonymous sign-in is enabled in Firebase Console.');
   }
 });
 
@@ -548,8 +551,8 @@ function hideLoading() {
   document.getElementById('loadingOverlay').classList.add('hidden');
   document.getElementById('loadingOverlay').classList.remove('flex');
 }
-function showSuccessModal(data, appId) {
-  document.getElementById('successAppId').textContent = appId;
+function showSuccessModal(data, roll) {
+  document.getElementById('successRoll').textContent = roll;
   document.getElementById('successName').textContent = data.name;
   document.getElementById('successPhone').textContent = data.primaryPhone;
   document.getElementById('successVillage').textContent = data.village;
@@ -569,13 +572,10 @@ function resetForm() {
   document.getElementById('f_nationality').value = 'Bangladeshi';
   document.getElementById('f_district').value = 'Jhenaidah';
   const today = new Date();
-  const todayStr = today.toLocaleDateString('en-GB', { 
+  document.getElementById('displayDate').textContent = today.toLocaleDateString('en-GB', { 
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' 
   });
-  document.getElementById('displayDate').textContent = todayStr;
-  // Reset joining date to today
   document.getElementById('f_joiningDate').value = today.toISOString().split('T')[0];
-  // Reset summary
   ['summaryName', 'summaryPhone', 'summaryVillage', 'summaryParent'].forEach(id => {
     document.getElementById(id).textContent = '-';
   });
